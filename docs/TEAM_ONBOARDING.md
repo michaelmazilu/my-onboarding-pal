@@ -44,7 +44,7 @@ npm test
 npm run build
 ```
 
-CI runs the same steps on every pull request (see `.github/workflows/ci.yml`).
+CI runs the same steps on pushes to `main` or `master` and on every pull request (see `.github/workflows/ci.yml`).
 
 ## Vercel & environments
 
