@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: ESLint
+        run: npm run lint
+
+      - name: TypeScript
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Next.js build
+        run: npm run build
+        env:
+          # Placeholder values so `next build` can load modules that read env.
+          AI_GATEWAY_API_KEY: vg_ci_placeholder
+          GITHUB_TOKEN: ghp_ci_placeholder
+          GITHUB_DEFAULT_OWNER: ci-owner
+          GITHUB_DEFAULT_REPO: ci-repo
+          SLACK_BOT_TOKEN: xoxb-ci-placeholder
+          SLACK_SIGNING_SECRET: ci-signing-secret

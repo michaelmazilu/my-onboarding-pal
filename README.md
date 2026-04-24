@@ -1,8 +1,19 @@
 # Onboarding Buddy
 
+[![CI](https://github.com/michaelmazilu/my-onboarding-pal/actions/workflows/ci.yml/badge.svg)](https://github.com/michaelmazilu/my-onboarding-pal/actions/workflows/ci.yml)
+
 AI-powered onboarding assistant that helps new team members get up to speed — walks them through repo structure, recent big commits, and key contacts, all via DM conversation across Slack, Discord, Teams, and GitHub.
 
 Built with [Vercel AI SDK](https://sdk.vercel.ai) + [AI Gateway](https://vercel.com/ai-gateway) + [Chat SDK](https://chat-sdk.dev).
+
+## Documentation
+
+| Doc | Purpose |
+|-----|---------|
+| [docs/TEAM_ONBOARDING.md](docs/TEAM_ONBOARDING.md) | New engineers: clone, env, CI, Vercel, Slack |
+| [docs/slack-app-manifest.yaml](docs/slack-app-manifest.yaml) | Slack app manifest (replace `WEBHOOK_BASE` before pasting into Slack) |
+
+The production landing page (`/`) includes a **Deployment & config** panel powered by `GET /api/health`. It reports overall health, Vercel metadata when present, and whether required secrets are set — **never** returning secret values.
 
 ## How It Works
 
@@ -32,6 +43,7 @@ The bot can:
         │   Next.js App (Vercel)      │
         │                             │
         │  POST /api/webhooks/[plat]  │
+        │  GET  /api/health           │
         │         │                   │
         │    Chat SDK Core            │
         │         │                   │
@@ -68,11 +80,18 @@ The bot can:
 
 ```
 ├── app/
-│   ├── api/webhooks/[platform]/route.ts   # Webhook handler for all platforms
-│   ├── layout.tsx                         # Root layout
+│   ├── api/
+│   │   ├── health/route.ts                # JSON health & config surface
+│   │   └── webhooks/[platform]/route.ts   # Webhook handler for all platforms
+│   ├── components/DeploymentStatus.tsx    # Landing page status UI
+│   ├── layout.tsx
 │   ├── page.tsx                           # Landing page
 │   └── globals.css
+├── docs/
+│   ├── slack-app-manifest.yaml            # Slack manifest source of truth
+│   └── TEAM_ONBOARDING.md                 # Internal team onboarding
 ├── lib/
+│   ├── deployment-health.ts               # Health payload (shared with /api/health)
 │   ├── bot.ts                             # Chat SDK instance + adapters
 │   ├── handlers.ts                        # Event handlers (onMention, onMessage)
 │   ├── ai/
@@ -80,10 +99,27 @@ The bot can:
 │   │   └── tools.ts                       # Tool definitions (repo, commits, people)
 │   └── github/
 │       └── client.ts                      # GitHub API wrapper
+├── .github/workflows/ci.yml               # Lint, typecheck, tests, build
 ├── .env.local.example                     # Environment variable template
+├── vercel.json                            # Vercel install/build commands
 ├── package.json
 └── tsconfig.json
 ```
+
+## CI and code quality
+
+Every push and pull request runs **ESLint**, **TypeScript** (`tsc --noEmit`), **Vitest**, and **`next build`**. Workflow: [.github/workflows/ci.yml](.github/workflows/ci.yml).
+
+Local equivalents:
+
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+```
+
+TypeScript uses `strict` plus `noUnusedLocals`, `noUnusedParameters`, and `noImplicitOverride`.
 
 ## Getting Started
 
@@ -100,7 +136,7 @@ The bot can:
 ```bash
 git clone https://github.com/michaelmazilu/my-onboarding-pal.git
 cd my-onboarding-pal
-npm install
+npm ci
 ```
 
 ### 2. Configure Environment
@@ -124,63 +160,18 @@ Edit `.env.local` and fill in your credentials. At minimum you need:
 
 1. Go to [api.slack.com/apps](https://api.slack.com/apps)
 2. Click **Create New App** → **From an app manifest**
-3. Select your workspace and paste this manifest:
-
-```yaml
-display_information:
-  name: Onboarding Buddy
-  description: AI-powered onboarding assistant
-
-features:
-  bot_user:
-    display_name: Onboarding Buddy
-    always_online: true
-
-oauth_config:
-  scopes:
-    bot:
-      - app_mentions:read
-      - channels:history
-      - channels:read
-      - chat:write
-      - groups:history
-      - groups:read
-      - im:history
-      - im:read
-      - im:write
-      - mpim:history
-      - mpim:read
-      - reactions:read
-      - reactions:write
-      - users:read
-
-settings:
-  event_subscriptions:
-    request_url: https://your-domain.com/api/webhooks/slack
-    bot_events:
-      - app_mention
-      - message.channels
-      - message.groups
-      - message.im
-      - message.mpim
-  interactivity:
-    is_enabled: true
-    request_url: https://your-domain.com/api/webhooks/slack
-  org_deploy_enabled: false
-  socket_mode_enabled: false
-  token_rotation_enabled: false
-```
-
-4. Replace `https://your-domain.com` with your deployed URL
-5. Install the app to your workspace
-6. Copy the **Bot User OAuth Token** → `SLACK_BOT_TOKEN`
-7. Copy the **Signing Secret** → `SLACK_SIGNING_SECRET`
+3. Open [docs/slack-app-manifest.yaml](docs/slack-app-manifest.yaml), replace every `WEBHOOK_BASE` with your deployment origin (no trailing slash), paste into Slack, and create the app.
+4. Install the app to your workspace
+5. Copy the **Bot User OAuth Token** → `SLACK_BOT_TOKEN`
+6. Copy the **Signing Secret** → `SLACK_SIGNING_SECRET`
 
 ### 4. Run Locally
 
 ```bash
 npm run dev
 ```
+
+Open [http://localhost:3000](http://localhost:3000) and confirm the deployment panel shows your local configuration state.
 
 For local development with Slack webhooks, use a tunnel like [ngrok](https://ngrok.com):
 
@@ -190,13 +181,18 @@ ngrok http 3000
 
 Then update your Slack app's webhook URLs to the ngrok URL.
 
-### 5. Deploy to Vercel
+## Vercel project and deployment pipeline
 
-```bash
-npx vercel
-```
+1. **Create the project** — In the [Vercel dashboard](https://vercel.com/dashboard), **Add New… → Project**, import this Git repository. Vercel detects Next.js; this repo includes [vercel.json](vercel.json) with `npm ci` and `npm run build` for reproducible installs.
+2. **Environment variables** — Under **Settings → Environment Variables**, add every key from `.env.local.example` that your deployment needs. Use **Production** and **Preview** scopes as you prefer (e.g. separate Slack signing secrets per environment).
+3. **Redeploy after changes** — Editing env vars does not restart existing deployments; trigger a redeploy from the **Deployments** tab.
+4. **Build-time secrets** — `next build` evaluates server modules that read `process.env`. Ensure the same variables used in production are present for CI (see `.github/workflows/ci.yml` placeholders) and for Vercel builds if your code paths read them at build time.
 
-Set your environment variables in the Vercel dashboard under **Settings → Environment Variables**.
+On Vercel, `VERCEL_ENV`, `VERCEL_URL`, `VERCEL_GIT_COMMIT_SHA`, and `VERCEL_GIT_COMMIT_MESSAGE` are set automatically; the health API exposes them to the landing page (no secrets).
+
+### Discord / Turbopack note
+
+`next.config.ts` lists Discord-related packages under `serverExternalPackages` so production builds do not try to bundle the optional `zlib-sync` native dependency. If you change Discord dependencies, keep that list aligned or builds may fail.
 
 ## Adding More Platforms
 
@@ -226,7 +222,8 @@ The bot auto-detects platform credentials from environment variables. To add a p
 - [ ] Set up Redis for state persistence (`REDIS_URL`)
 - [ ] Configure all platform credentials
 - [ ] Set `AI_GATEWAY_API_KEY` in Vercel environment variables
-- [ ] Update Slack app manifest with production webhook URLs
+- [ ] Update Slack app manifest with production webhook URLs ([docs/slack-app-manifest.yaml](docs/slack-app-manifest.yaml))
+- [ ] Confirm `GET /api/health` returns `healthy` for required integrations
 - [ ] Test the bot by @mentioning it in Slack
 
 ## License
